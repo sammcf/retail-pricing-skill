@@ -16,6 +16,8 @@ Examples:
 
 import argparse
 import json
+import math
+import re
 import sys
 import urllib.request
 import urllib.parse
@@ -28,6 +30,34 @@ USER_AGENT = (
     "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 "
     "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
 )
+
+def parse_price(value, *, unit_price=False):
+    """Return a finite AUD amount, or None for missing/unsupported values.
+
+    Unit-price labels retain their denominator separately in unit_measure;
+    this parses the amount only, not a conversion between kg, 100g, etc.
+    """
+    if isinstance(value, bool):
+        return None
+    if isinstance(value, (int, float)):
+        try:
+            amount = float(value)
+        except OverflowError:
+            return None
+    elif isinstance(value, str):
+        label = value.strip()
+        if unit_price and "/" in label:
+            label, measure = label.split("/", 1)
+            if not measure.strip():
+                return None
+        # Accept numeric strings and Australian dollar labels. Reject unknown
+        # currencies, malformed grouping and trailing text instead of guessing.
+        if not re.fullmatch(r"\$?\s*(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?", label.strip()):
+            return None
+        amount = float(label.strip().lstrip("$").strip().replace(",", ""))
+    else:
+        return None
+    return amount if math.isfinite(amount) and amount >= 0 else None
 
 def get_store_info(location: str) -> dict:
     """Finds the nearest IGA store for a given postcode or suburb."""
@@ -90,7 +120,7 @@ def search_iga(query: str, limit: int = 10, location: str = None) -> dict:
     for item in raw_items:
         # Extract unit size from name or unitOfSize if available
         size = ""
-        unit_size = item.get("unitOfSize", {})
+        unit_size = item.get("unitOfSize") or {}
         if unit_size.get("size"):
             size = f"{unit_size['size']}{unit_size.get('abbreviation', '')}"
 
@@ -100,12 +130,13 @@ def search_iga(query: str, limit: int = 10, location: str = None) -> dict:
             "brand": item.get("brand"),
             "id": item.get("productId"),
             "size": size,
-            "price": item.get("priceNumeric"),
-            "was_price": item.get("wasPriceNumeric") or None,
-            "unit_price": item.get("pricePerUnit"),
+            "price": parse_price(item.get("priceNumeric")),
+            "was_price": parse_price(item.get("wasPriceNumeric")) or None,
+            "unit_price": parse_price(item.get("pricePerUnit"), unit_price=True),
+            "unit_measure": item.get("pricePerUnit"),
             "on_special": item.get("priceSource") == "tpr",
             "available": item.get("available", False),
-            "image_url": item.get("image", {}).get("default"),
+            "image_url": (item.get("image") or {}).get("default"),
             "product_url": (
                 f"https://www.igashop.com.au/product/{item['name'].lower().replace(' ', '-')}-{item['productId']}"
                 if item.get("name") and item.get("productId")
@@ -142,7 +173,7 @@ def format_table(results: dict) -> str:
         price_str = f"${p['price']:.2f}" if p.get("price") is not None else "N/A"
         lines.append(
             f"  {i}. {p['brand'] or ''} {p['name']} — {p['size'] or ''}\n"
-            f"     {price_str}{was}{special}  |  {p['unit_price'] or ''}"
+            f"     {price_str}{was}{special}  |  {p['unit_measure'] or ''}"
         )
 
     return "\n".join(lines)

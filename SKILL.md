@@ -92,6 +92,13 @@ All scripts emit the same schema for easy cross-retailer comparison:
 - `on_special`: Boolean flag for active specials
 - `category` / `subcategory` / `aisle`: Coles only; null for Woolworths and IGA
 
+IGA coerces `price`, `was_price` and `unit_price` to JSON numbers or `null`.
+For example, `"$3.65/l"` becomes `unit_price: 3.65`, with the original label
+preserved in `unit_measure`. Missing, non-finite or unsupported price formats
+become `null`, not zero; a zero previous price still means no previous price.
+The numeric unit price retains the original denominator (e.g., 100g versus kg),
+so convert to the same measure before comparing across products or retailers.
+
 ### Retailer Differences
 
 | Field         | Coles              | Woolworths                     | IGA                               |

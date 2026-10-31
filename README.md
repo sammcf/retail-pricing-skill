@@ -28,3 +28,11 @@ python3 iga_search.py "free range eggs" --location "Bondi" --limit 5
 Add `--json` to any command for machine-readable output.
 
 See `SKILL.md` for full schema reference, comparison and costing workflows.
+
+## Tests
+
+Run the offline IGA price-normalization regression tests with:
+
+```bash
+python3 -m unittest discover -s tests -v
+```
